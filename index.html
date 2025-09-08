@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>圖片記憶對對碰</title>
+    <!-- 引入 Tailwind CSS 以進行快速的 UI 設計 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Inter 字體以獲得更美觀的文字顯示 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* 遊戲的自訂樣式 */
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent; /* 禁用行動裝置上的點擊高亮 */
+        }
+        /* 遊戲容器，設定 3D 透視效果 */
+        .game-container {
+            perspective: 1000px;
+        }
+        /* 卡片本身，設定 3D 轉換風格和動畫 */
+        .card {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s;
+            cursor: pointer;
+        }
+        /* 卡片翻轉時的狀態 */
+        .card.is-flipped {
+            transform: rotateY(180deg);
+        }
+        /* 卡片的正面和背面共用樣式 */
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden; /* 隱藏元素的背面 */
+            -webkit-backface-visibility: hidden; /* 兼容 Safari */
+            border-radius: 0.75rem;
+            overflow: hidden;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        /* 卡片正面，預設旋轉到背面 */
+        .card-front {
+            transform: rotateY(180deg);
+            background-color: #ffffff; /* 新增白色背景以應對不規則圖片比例 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .card-front img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* 修改：確保完整顯示圖片且不變形 */
+        }
+        /* 卡片背面，顯示數字 */
+        .card-back {
+            background-color: #4a5568; /* Tailwind gray-700 */
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+        }
+        /* 優化：配對成功時的脈搏動畫 */
+        .card.is-matched {
+            animation: pulse 0.4s ease-in-out;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1) rotateY(180deg); }
+            50% { transform: scale(1.05) rotateY(180deg); }
+            100% { transform: scale(1) rotateY(180deg); }
+        }
+        /* 優化：上傳錯誤時的提示樣式 */
+        .upload-error {
+            color: #e53e3e; /* Tailwind red-600 */
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="w-full max-w-4xl mx-auto text-center">
+        <h1 class="text-4xl font-bold mb-2">圖片記憶對對碰</h1>
+        <p class="text-gray-600 mb-2">上傳圖片，製作你專屬的記憶遊戲！</p>
+        <p class="text-sm text-gray-500 mb-1">
+            設計者：<a href="https://www.facebook.com/chungmenghsiu" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline">鍾孟修 職能治療師</a>
+        </p>
+        <p class="text-sm text-gray-500 mb-6">
+            新書：<a href="https://www.books.com.tw/products/0011022363?sloc=main" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline">讓你健康不失智的體智能</a>
+        </p>
+
+        <!-- 圖片上傳區 -->
+        <div id="upload-section" class="bg-white p-6 rounded-xl shadow-md mb-6">
+             <label for="image-upload" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg cursor-pointer transition-colors duration-300 inline-block">
+                選擇圖片 (建議 4-18 張)
+            </label>
+            <input type="file" id="image-upload" multiple accept="image/*" class="hidden">
+            <p id="upload-status" class="mt-4 text-sm text-gray-500"></p>
+        </div>
+        
+        <!-- 遊戲控制按鈕 -->
+        <div id="game-controls" class="hidden mb-4 flex justify-center items-center space-x-4">
+            <button id="peek-button" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition-colors duration-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                偷看一下 (10秒)
+            </button>
+            <button id="restart-button" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition-colors duration-300">
+                選擇新圖片
+            </button>
+        </div>
+
+        <!-- 遊戲板 -->
+        <div id="game-board" class="grid gap-2 sm:gap-4">
+            <!-- 卡片將會透過 JavaScript 動態生成於此 -->
+        </div>
+
+        <!-- 獲勝訊息彈出視窗 -->
+        <div id="win-message" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
+            <div id="win-message-content" class="bg-white p-8 rounded-2xl shadow-2xl text-center transform transition-all scale-95 opacity-0">
+                <h2 class="text-3xl font-bold text-green-500 mb-4">恭喜！你贏了！</h2>
+                <p class="text-gray-700 mb-6">你找到了所有的配對。</p>
+                <button id="play-again-button" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg transition-colors duration-300">
+                    再玩一次
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 獲取 DOM 元素
+        const imageUpload = document.getElementById('image-upload');
+        const uploadStatus = document.getElementById('upload-status');
+        const gameBoard = document.getElementById('game-board');
+        const uploadSection = document.getElementById('upload-section');
+        const gameControls = document.getElementById('game-controls');
+        const restartButton = document.getElementById('restart-button');
+        const peekButton = document.getElementById('peek-button');
+        const winMessage = document.getElementById('win-message');
+        const winMessageContent = document.getElementById('win-message-content');
+        const playAgainButton = document.getElementById('play-again-button');
+
+        // 遊戲狀態變數
+        let imageUrls = [];
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let lockBoard = false;
+        let totalPairs = 0;
+        let peekInterval;
+
+        // 監聽事件
+        imageUpload.addEventListener('change', handleImageUpload);
+        restartButton.addEventListener('click', resetGame);
+        playAgainButton.addEventListener('click', resetGame);
+        peekButton.addEventListener('click', peekCards);
+
+        // 處理圖片上傳
+        function handleImageUpload(e) {
+            const files = e.target.files;
+            uploadStatus.classList.remove('upload-error'); // 優化：重設狀態樣式
+            uploadStatus.textContent = '';
+
+            if (!files.length) {
+                uploadStatus.textContent = '未選擇任何檔案。';
+                return;
+            }
+            
+            // 優化：將 alert 改為畫面提示
+            if (files.length < 4 || files.length > 18) {
+                uploadStatus.textContent = '錯誤：請選擇 4 到 18 張圖片。';
+                uploadStatus.classList.add('upload-error');
+                imageUpload.value = ''; // 重設檔案輸入
+                return;
+            }
+
+            imageUrls = [];
+            let filesLoaded = 0;
+            uploadStatus.textContent = `正在載入 ${files.length} 張圖片...`;
+
+            Array.from(files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    imageUrls.push({ id: file.name + '_' + file.lastModified, src: reader.result });
+                    filesLoaded++;
+                    if (filesLoaded === files.length) {
+                        uploadStatus.textContent = `載入完成！`;
+                        startGame();
+                    }
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // 洗牌演算法 (Fisher-Yates)
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // 開始遊戲
+        function startGame() {
+            matchedPairs = 0;
+            lockBoard = false;
+            flippedCards = [];
+            
+            uploadSection.classList.add('hidden');
+            gameControls.classList.remove('hidden');
+
+            totalPairs = imageUrls.length;
+            let gameImages = [...imageUrls, ...imageUrls];
+            shuffle(gameImages);
+
+            gameBoard.innerHTML = '';
+            
+            // 優化：更智慧的響應式網格佈局
+            const cardCount = gameImages.length;
+            gameBoard.className = 'grid gap-2 sm:gap-4'; // 重設 class
+            if (cardCount <= 12) {
+                gameBoard.classList.add('grid-cols-3', 'sm:grid-cols-4');
+            } else if (cardCount <= 20) {
+                gameBoard.classList.add('grid-cols-4', 'sm:grid-cols-5');
+            } else if (cardCount <= 30) {
+                gameBoard.classList.add('grid-cols-4', 'sm:grid-cols-6');
+            } else {
+                gameBoard.classList.add('grid-cols-5', 'sm:grid-cols-6');
+            }
+
+            gameImages.forEach((image, index) => {
+                const cardElement = document.createElement('div');
+                cardElement.classList.add('aspect-square', 'game-container');
+                cardElement.innerHTML = `
+                    <div class="card" data-id="${image.id}">
+                        <div class="card-face card-back">
+                            <span class="text-2xl sm:text-3xl lg:text-4xl">${index + 1}</span>
+                        </div>
+                        <div class="card-face card-front"><img src="${image.src}" alt="記憶卡片" draggable="false"></div>
+                    </div>
+                `;
+                gameBoard.appendChild(cardElement);
+                cardElement.querySelector('.card').addEventListener('click', flipCard);
+            });
+        }
+
+        // 翻牌邏輯
+        function flipCard(e) {
+            if (lockBoard) return;
+            const clickedCard = e.currentTarget;
+            if (clickedCard === flippedCards[0] || clickedCard.classList.contains('is-flipped')) return;
+
+            clickedCard.classList.add('is-flipped');
+
+            if (flippedCards.length === 0) {
+                flippedCards.push(clickedCard);
+                return;
+            }
+
+            flippedCards.push(clickedCard);
+            lockBoard = true;
+            checkForMatch();
+        }
+
+        // 檢查是否配對成功
+        function checkForMatch() {
+            const [cardOne, cardTwo] = flippedCards;
+            const isMatch = cardOne.dataset.id === cardTwo.dataset.id;
+            isMatch ? disableCards() : unflipCards();
+        }
+
+        // 配對成功，禁用卡片
+        function disableCards() {
+            const [cardOne, cardTwo] = flippedCards;
+            cardOne.removeEventListener('click', flipCard);
+            cardTwo.removeEventListener('click', flipCard);
+            // is-matched 類別會觸發 CSS 動畫
+            cardOne.classList.add('is-matched');
+            cardTwo.classList.add('is-matched');
+            
+            matchedPairs++;
+            if (matchedPairs === totalPairs) {
+                setTimeout(showWinMessage, 600);
+            }
+            
+            resetBoard();
+        }
+
+        // 配對失敗，將卡片翻回
+        function unflipCards() {
+            setTimeout(() => {
+                const [cardOne, cardTwo] = flippedCards;
+                cardOne.classList.remove('is-flipped');
+                cardTwo.classList.remove('is-flipped');
+                resetBoard();
+            }, 1200);
+        }
+        
+        // 優化：「偷看一下」功能，加入倒數計時
+        function peekCards() {
+            if (lockBoard) return;
+            lockBoard = true;
+            peekButton.disabled = true;
+
+            const peekDuration = 10;
+            let countdown = peekDuration;
+
+            const allUnmatchedCards = document.querySelectorAll('.card:not(.is-matched)');
+            allUnmatchedCards.forEach(card => card.classList.add('is-flipped'));
+
+            peekButton.textContent = `偷看一下 (${countdown}秒)`;
+            peekInterval = setInterval(() => {
+                countdown--;
+                peekButton.textContent = `偷看一下 (${countdown}秒)`;
+                if (countdown <= 0) {
+                    clearInterval(peekInterval);
+                }
+            }, 1000);
+
+            setTimeout(() => {
+                allUnmatchedCards.forEach(card => {
+                    // 只翻回未被使用者手動翻開的卡片
+                    if(!flippedCards.includes(card)) {
+                        card.classList.remove('is-flipped');
+                    }
+                });
+                lockBoard = false;
+                peekButton.disabled = false;
+                peekButton.textContent = `偷看一下 (10秒)`;
+                clearInterval(peekInterval);
+            }, peekDuration * 1000);
+        }
+
+        // 重設暫存的翻牌狀態
+        function resetBoard() {
+            [flippedCards, lockBoard] = [[], false];
+        }
+        
+        // 顯示獲勝訊息
+        function showWinMessage() {
+            winMessage.classList.remove('hidden');
+            setTimeout(() => {
+                winMessageContent.classList.remove('scale-95', 'opacity-0');
+                winMessageContent.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        // 重設整個遊戲
+        function resetGame() {
+            imageUrls = [];
+            imageUpload.value = '';
+            uploadStatus.textContent = '';
+            uploadStatus.classList.remove('upload-error');
+            gameBoard.innerHTML = '';
+            uploadSection.classList.remove('hidden');
+            gameControls.classList.add('hidden');
+            
+            winMessage.classList.add('hidden');
+            winMessageContent.classList.add('scale-95', 'opacity-0');
+            winMessageContent.classList.remove('scale-100', 'opacity-100');
+            
+            clearInterval(peekInterval);
+            peekButton.textContent = `偷看一下 (10秒)`;
+            peekButton.disabled = false;
+            
+            matchedPairs = 0;
+            totalPairs = 0;
+            lockBoard = false;
+            flippedCards = [];
+        }
+    </script>
+</body>
+</html>
+
+
