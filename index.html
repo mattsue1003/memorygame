@@ -57,13 +57,26 @@
         }
         /* 卡片背面，顯示數字 */
         .card-back {
-            background-color: #4a5568; /* Tailwind gray-700 */
+            background: linear-gradient(145deg, #3b4a63, #1f2937);
             color: white;
             display: flex;
             justify-content: center;
             align-items: center;
-            font-weight: bold;
+            font-weight: 800;
+            border: 3px solid rgba(255,255,255,.18);
         }
+        .card-back span { font-size: clamp(28px, 7vw, 64px); line-height: 1; text-shadow: 0 2px 4px rgba(0,0,0,.4); }
+        /* 翻開後左上角仍保留編號，帶團體時可以唸「3 配 7」 */
+        .card-num {
+            position: absolute; left: 6px; top: 6px; z-index: 2;
+            min-width: 2.1em; padding: 0 .35em; height: 2.1em; border-radius: 999px;
+            background: #4f46e5; color: #fff; font-weight: 800; font-size: clamp(14px, 2.6vw, 24px);
+            display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.35);
+        }
+        .card.is-matched .card-num { background: #16a34a; }
+        #match-log { min-height: 2.2em; font-size: clamp(18px, 3vw, 28px); font-weight: 700; }
+        #match-log .ok { color: #16a34a; } #match-log .no { color: #dc2626; }
+        #pair-list span { display: inline-block; background: #dcfce7; color: #166534; border-radius: 999px; padding: 2px 12px; margin: 3px; font-weight: 700; }
         /* 優化：配對成功時的脈搏動畫 */
         .card.is-matched {
             animation: pulse 0.4s ease-in-out;
@@ -84,7 +97,7 @@
 
     <div class="w-full max-w-4xl mx-auto text-center">
         <h1 class="text-4xl font-bold mb-2">圖片記憶對對碰</h1>
-        <p class="text-gray-600 mb-2">上傳圖片，製作你專屬的記憶遊戲！</p>
+        <p class="text-gray-600 mb-2">上傳圖片，製作你專屬的記憶遊戲！牌背與翻開後都有<b>編號</b>，帶團體時請長輩直接唸「幾號配幾號」。</p>
         <p class="text-sm text-gray-500 mb-1">
             設計者：<a href="https://www.facebook.com/chungmenghsiu" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline">鍾孟修 職能治療師</a>
         </p>
@@ -110,6 +123,10 @@
                 選擇新圖片
             </button>
         </div>
+
+        <!-- 帶團體用：唸出編號 -->
+        <div id="match-log" class="mb-2 text-gray-700"></div>
+        <div id="pair-list" class="mb-3 text-sm"></div>
 
         <!-- 遊戲板 -->
         <div id="game-board" class="grid gap-2 sm:gap-4">
@@ -215,6 +232,8 @@
             shuffle(gameImages);
 
             gameBoard.innerHTML = '';
+            matchLog.innerHTML = '請一位長輩說出想翻的「編號」，翻開後大家一起唸出是什麼。';
+            pairList.innerHTML = '';
             
             // 優化：更智慧的響應式網格佈局
             const cardCount = gameImages.length;
@@ -235,9 +254,9 @@
                 cardElement.innerHTML = `
                     <div class="card" data-id="${image.id}">
                         <div class="card-face card-back">
-                            <span class="text-2xl sm:text-3xl lg:text-4xl">${index + 1}</span>
+                            <span>${index + 1}</span>
                         </div>
-                        <div class="card-face card-front"><img src="${image.src}" alt="記憶卡片" draggable="false"></div>
+                        <div class="card-face card-front"><span class="card-num">${index + 1}</span><img src="${image.src}" alt="記憶卡片" draggable="false"></div>
                     </div>
                 `;
                 gameBoard.appendChild(cardElement);
@@ -263,10 +282,22 @@
             checkForMatch();
         }
 
+        // 讀卡片編號（給帶團體時唸出來）
+        function numOf(card) { return card.querySelector('.card-num').textContent; }
+        const matchLog = document.getElementById('match-log');
+        const pairList = document.getElementById('pair-list');
+
         // 檢查是否配對成功
         function checkForMatch() {
             const [cardOne, cardTwo] = flippedCards;
             const isMatch = cardOne.dataset.id === cardTwo.dataset.id;
+            const a = numOf(cardOne), b = numOf(cardTwo);
+            if (isMatch) {
+                matchLog.innerHTML = `<span class="ok">✓ ${a} 號 配 ${b} 號，成功！</span>`;
+                pairList.insertAdjacentHTML('beforeend', `<span>${a} ↔ ${b}</span>`);
+            } else {
+                matchLog.innerHTML = `<span class="no">✗ ${a} 號 和 ${b} 號 不一樣，再試一次</span>`;
+            }
             isMatch ? disableCards() : unflipCards();
         }
 
@@ -353,6 +384,8 @@
             uploadStatus.textContent = '';
             uploadStatus.classList.remove('upload-error');
             gameBoard.innerHTML = '';
+            matchLog.innerHTML = '';
+            pairList.innerHTML = '';
             uploadSection.classList.remove('hidden');
             gameControls.classList.add('hidden');
             
@@ -370,6 +403,7 @@
             flippedCards = [];
         }
     </script>
+    <script src="https://mattsue1003.github.io/oth-report-button/report.js" data-site="memorygame" defer></script>
 </body>
 </html>
 
